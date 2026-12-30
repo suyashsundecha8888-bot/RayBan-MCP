@@ -138,7 +138,7 @@ final class GlassesController {
   func requestCameraPermission() async {
     do {
       let status = try await wearables.requestPermission(.camera)
-      log("permission caméra : \(status)")
+      log("camera permission: \(status)")
     } catch { report(error) }
   }
 
@@ -148,7 +148,7 @@ final class GlassesController {
 
   private func report(_ error: Error) {
     lastError = "\(error)"
-    log("erreur : \(error)")
+    log("error: \(error)")
   }
 
   // MARK: - Session
@@ -179,7 +179,7 @@ final class GlassesController {
         throw BridgeFailure(status: 409, code: "no_device", message: "\(e)")
       }
     }
-    try await waitUntil(timeout: 20, "démarrage de la session lunettes") {
+    try await waitUntil(timeout: 20, "starting the glasses session") {
       self.session?.state == .started
     }
   }
@@ -214,7 +214,7 @@ final class GlassesController {
     }
     let config = StreamConfiguration(videoCodec: .raw, resolution: resolution, frameRate: fps)
     guard let cam = try session.addCamera(config: config) else {
-      throw BridgeFailure.cameraUnavailable("impossible d'ajouter la caméra à la session")
+      throw BridgeFailure.cameraUnavailable("could not add the camera to the session")
     }
     camera = cam
     self.resolution = resolution
@@ -240,16 +240,16 @@ final class GlassesController {
     streamState = .starting
     stream.start()
     do {
-      try await waitUntil(timeout: 30, "démarrage du flux caméra") {
+      try await waitUntil(timeout: 30, "starting the camera stream") {
         self.streamState == .streaming || self.wifiCameraFailed
       }
     } catch {
       stopStream()
-      throw BridgeFailure.cameraUnavailable("le flux n'a pas démarré en 30 s")
+      throw BridgeFailure.cameraUnavailable("the stream did not start within 30 s")
     }
     if wifiCameraFailed {
       stopStream()
-      throw BridgeFailure.cameraUnavailable(lastError ?? "liaison caméra avec les lunettes impossible")
+      throw BridgeFailure.cameraUnavailable(lastError ?? "could not link to the glasses camera")
     }
   }
 
@@ -283,7 +283,7 @@ final class GlassesController {
     s.stop()
     session = nil
     sessionState = .stopped
-    log("lunettes libérées (vidéos Meta possibles)")
+    log("glasses released (Meta videos possible)")
   }
 
   private func stopStreamOnly() {
@@ -302,7 +302,7 @@ final class GlassesController {
 
   private func streamError(_ error: StreamError) {
     lastError = error.localizedDescription
-    log("flux : \(error.localizedDescription)")
+    log("stream: \(error.localizedDescription)")
     if case .deviceNotConnected = error { wifiCameraFailed = true }
     if case .photoCaptureFailed = error { failPhoto(BridgeFailure.internalError(error)) }
   }

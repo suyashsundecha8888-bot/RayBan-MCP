@@ -97,14 +97,14 @@ final class HTTPServer: @unchecked Sendable {
     let listener = try NWListener(using: params, on: nwPort)
     listener.stateUpdateHandler = { [weak self] state in
       switch state {
-      case .ready: self?.onStateChange?("en écoute sur le port \(self?.port ?? 0)")
+      case .ready: self?.onStateChange?("ready (port \(self?.port ?? 0))")
       case .failed(let error):
         // Changement de réseau (WiFi ↔ 4G, Tailscale), retour de veille : on reconstruit
         // l'écoute au lieu de rester sourd jusqu'au redémarrage de l'app.
-        self?.onStateChange?("échec : \(error.localizedDescription), nouvel essai")
+        self?.onStateChange?("failed: \(error.localizedDescription), trying again")
         self?.queue.asyncAfter(deadline: .now() + 1) { self?.restart() }
-      case .waiting(let error): self?.onStateChange?("en attente du réseau (\(error.localizedDescription))")
-      case .cancelled: self?.onStateChange?("arrêté")
+      case .waiting(let error): self?.onStateChange?("waiting for the network (\(error.localizedDescription))")
+      case .cancelled: self?.onStateChange?("stopped")
       default: break
       }
     }
@@ -152,7 +152,7 @@ final class HTTPServer: @unchecked Sendable {
     queue.asyncAfter(deadline: .now() + 4) { [weak self] in
       probe.cancel()
       guard let self, self.wanted, !answered.value else { return }
-      self.onStateChange?("ne répondait plus, relance")
+      self.onStateChange?("was not answering, restarting")
       self.restart()
     }
   }
@@ -165,7 +165,7 @@ final class HTTPServer: @unchecked Sendable {
     do {
       try start()
     } catch {
-      onStateChange?("échec : \(error.localizedDescription), nouvel essai")
+      onStateChange?("failed: \(error.localizedDescription), trying again")
       queue.asyncAfter(deadline: .now() + 3) { [weak self] in self?.restart() }
     }
   }
@@ -189,7 +189,7 @@ final class HTTPServer: @unchecked Sendable {
       if buffer.count > Self.maxRequestBytes {
         received.value = true
         let tooBig = HTTPResponse.json(413, ["error": ["code": "bad_request",
-                                                        "message": "requête trop grosse (25 Mo max)"]])
+                                                        "message": "request too large (25 MB max)"]])
         connection.send(content: tooBig.serialize(), completion: .contentProcessed { _ in connection.cancel() })
       } else if let request = HTTPRequest.parse(buffer) {
         received.value = true

@@ -65,7 +65,7 @@ final class AudioService: NSObject {
   /// Interrupteur de l'app : coupe le micro et refuse les demandes du PC, ou les accepte de nouveau.
   func setMicAllowed(_ on: Bool) {
     micAllowed = on
-    if !on { closeMic("coupé dans l'app") }
+    if !on { closeMic("turned off in the app") }
   }
 
   /// Ferme le micro et revient à la lecture seule (l'app reste joignable en arrière-plan).
@@ -77,7 +77,7 @@ final class AudioService: NSObject {
     wakeInput = "none"
     if busy && !wasOpen { return }  // une écoute ponctuelle finit seule et remet la lecture seule
     startBackgroundAudio()
-    if wasOpen { log("micro : fermé (\(reason))") }
+    if wasOpen { log("microphone: closed (\(reason))") }
   }
 
   /// Une conversation demande le micro : l'ouvrir si besoin. iOS ne le permet qu'app à l'écran.
@@ -88,7 +88,7 @@ final class AudioService: NSObject {
     guard UIApplication.shared.applicationState == .active else { throw BridgeFailure.micClosed }
     openMic()
     guard wake.running else {
-      throw BridgeFailure(status: 500, code: "internal", message: "Micro impossible à ouvrir (voir le journal de l'app).")
+      throw BridgeFailure(status: 500, code: "internal", message: "Could not open the microphone (see the log in the app).")
     }
   }
 
@@ -101,9 +101,9 @@ final class AudioService: NSObject {
         try? await Task.sleep(nanoseconds: 15_000_000_000)
         guard let self else { return }
         if self.wake.running, Date().timeIntervalSince(self.lastDemand) > Self.micIdleLimit {
-          self.closeMic("plus de conversation sur le PC")
+          self.closeMic("no conversation on the PC any more")
         }
-        self.keepAwake("vérification")
+        self.keepAwake("check")
       }
     }
   }
@@ -123,7 +123,7 @@ final class AudioService: NSObject {
     // Une écoute ou une phrase est en cours : ne pas toucher à l'audio, mais rien ne prouve
     // qu'il tourne encore ; `recover` doit continuer à surveiller.
     if busy || speaking { return false }
-    log("audio de fond : relance (\(reason))")
+    log("background audio: restarting (\(reason))")
     startBackgroundAudio()
     return backgroundHealthy
   }
@@ -166,7 +166,7 @@ final class AudioService: NSObject {
     wake.onLost = { [weak self] in
       self?.wakeInput = "none"
       self?.startBackgroundAudio()
-      self?.recover("micro fermé par iOS")
+      self?.recover("microphone closed by iOS")
     }
     let center = NotificationCenter.default
     center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) {
@@ -177,10 +177,10 @@ final class AudioService: NSObject {
           // Appel, Siri, alarme : iOS a coupé notre session. La fin n'est pas toujours
           // signalée : on le note pour que la réouverture de l'app relance l'audio.
           self?.backgroundAudio = false
-          self?.log("audio : interrompu par iOS")
-          self?.recover("après interruption")
+          self?.log("audio: interrupted by iOS")
+          self?.recover("after an interruption")
         } else {
-          self?.resumeBackgroundAudio(reason: "fin d'interruption")
+          self?.resumeBackgroundAudio(reason: "interruption ended")
         }
       }
     }
@@ -189,14 +189,14 @@ final class AudioService: NSObject {
       [weak self] note in
       let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
       guard raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
-      Task { @MainActor in self?.recover("sortie audio débranchée") }
+      Task { @MainActor in self?.recover("audio output disconnected") }
     }
     center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil,
                        queue: .main) { [weak self] _ in
       Task { @MainActor in
         self?.keepAlive = nil
         self?.wake.stop()
-        self?.resumeBackgroundAudio(reason: "services audio relancés")
+        self?.resumeBackgroundAudio(reason: "audio services restarted")
       }
     }
   }
@@ -218,15 +218,15 @@ final class AudioService: NSObject {
       } else {
         if let builtIn { try? session.setPreferredInput(builtIn) }
         wakeInput = "phone"
-        if wakeMic == "glasses" { log("micro des lunettes absent : micro de l'iPhone à la place") }
+        if wakeMic == "glasses" { log("glasses microphone not found: using the iPhone microphone") }
       }
       if keepAlive == nil { keepAlive = try Self.silentPlayer() }
       _ = keepAlive?.play()
       try wake.start()
       backgroundAudio = true
-      log("micro \(wakeInput == "glasses" ? "des lunettes" : "de l'iPhone") : ouvert")
+      log("microphone (\(wakeInput == "glasses" ? "glasses" : "iPhone")): open")
     } catch {
-      log("micro impossible à ouvrir : \(error.localizedDescription)")
+      log("could not open the microphone: \(error.localizedDescription)")
       wake.stop()
       wakeInput = "none"
       startBackgroundAudio()
@@ -243,11 +243,11 @@ final class AudioService: NSObject {
       if keepAlive == nil { keepAlive = try Self.silentPlayer() }
       backgroundAudio = keepAlive?.play() ?? false
       if backgroundAudio != before || !backgroundAudio {
-        log(backgroundAudio ? "audio en arrière-plan : actif" : "audio en arrière-plan : échec")
+        log(backgroundAudio ? "background audio: on" : "background audio: failed")
       }
     } catch {
       backgroundAudio = false
-      log("audio en arrière-plan impossible : \(error.localizedDescription)")
+      log("background audio not possible: \(error.localizedDescription)")
     }
   }
 
@@ -259,7 +259,7 @@ final class AudioService: NSObject {
 
   private func resumeBackgroundAudio(reason: String) {
     guard keepAlive != nil || backgroundAudio else { return }
-    log("audio : reprise (\(reason))")
+    log("audio: resuming (\(reason))")
     // iOS arrête aussi le moteur du micro pendant une interruption : le rouvrir si une
     // conversation est en cours, sinon revenir à la lecture seule.
     if micAllowed, Date().timeIntervalSince(lastDemand) < Self.micIdleLimit, !wake.running {
@@ -295,7 +295,7 @@ final class AudioService: NSObject {
     let rate = 16_000.0
     guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
           let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(rate))
-    else { throw BridgeFailure(status: 500, code: "internal", message: "Tampon audio impossible.") }
+    else { throw BridgeFailure(status: 500, code: "internal", message: "Could not create the audio buffer.") }
     buffer.frameLength = buffer.frameCapacity  // déjà rempli de zéros
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("silence.caf")
     try write(buffer, to: url)
@@ -327,7 +327,7 @@ final class AudioService: NSObject {
   static func background(_ error: Error?) -> BridgeFailure {
     guard let ns = error as NSError? else { return .background }
     return BridgeFailure(status: 409, code: BridgeFailure.background.code,
-                         message: BridgeFailure.background.message + " (code iOS \(ns.code))")
+                         message: BridgeFailure.background.message + " (iOS code \(ns.code))")
   }
 
   /// Parler par-dessus les autres apps : baisser leur son si iOS le permet (premier plan).
@@ -452,7 +452,7 @@ final class AudioService: NSObject {
       try? await Task.sleep(nanoseconds: 450_000_000)
     } else if source != "auto" {
       throw BridgeFailure(status: 409, code: "no_device",
-                          message: "Aucun micro Bluetooth : les lunettes ne sont pas reliées en audio à l'iPhone.")
+                          message: "No Bluetooth microphone: the glasses are not connected to the iPhone for audio.")
     }
 
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("listen-\(UUID().uuidString).wav")
@@ -472,7 +472,7 @@ final class AudioService: NSObject {
     activeRecorder = recorder
     defer { recorder.stop(); activeRecorder = nil }
     guard recorder.record() else {
-      throw BridgeFailure(status: 500, code: "internal", message: "L'enregistrement n'a pas démarré.")
+      throw BridgeFailure(status: 500, code: "internal", message: "The recording did not start.")
     }
     var heard = true
     var duration = seconds
@@ -546,7 +546,7 @@ final class AudioService: NSObject {
     }
     guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang)), recognizer.isAvailable
     else {
-      throw BridgeFailure.badRequest("Reconnaissance vocale indisponible pour \(lang).")
+      throw BridgeFailure.badRequest("Speech recognition is not available for \(lang).")
     }
     let request = SFSpeechURLRecognitionRequest(url: url)
     request.shouldReportPartialResults = false
@@ -669,13 +669,13 @@ extension AudioService {
     do {
       player = try AVAudioPlayer(data: data)
     } catch {
-      throw BridgeFailure.badRequest("audio illisible (WAV, MP3 ou M4A attendu)")
+      throw BridgeFailure.badRequest("unreadable audio (WAV, MP3 or M4A expected)")
     }
     let start = Date()
     let finished = PlaybackWaiter()
     player.delegate = finished
     player.prepareToPlay()
-    guard player.play() else { throw BridgeFailure.badRequest("lecture audio impossible") }
+    guard player.play() else { throw BridgeFailure.badRequest("could not play the audio") }
     await finished.wait(max: player.duration + 2)
     player.stop()
     return (Date().timeIntervalSince(start), route)

@@ -7,41 +7,41 @@ struct BridgeFailure: Error, Sendable {
   let message: String
 
   static let unauthorized = BridgeFailure(status: 401, code: "unauthorized",
-                                          message: "Jeton absent ou invalide.")
+                                          message: "Access code missing or wrong.")
   static let notRegistered = BridgeFailure(
     status: 409, code: "not_registered",
-    message: "App non enregistrée auprès de Meta AI : appuie sur « Connecter les lunettes » dans l'app.")
+    message: "App not linked with Meta AI: tap “Connect glasses” in the app.")
   static let noDevice = BridgeFailure(
     status: 409, code: "no_device",
-    message: "Aucune paire de lunettes connectée (branches ouvertes ? Meta AI connecté ?).")
+    message: "No glasses connected (are they open? is Meta AI connected?).")
   static let noFrame = BridgeFailure(status: 409, code: "no_frame",
-                                     message: "Le flux caméra ne tourne pas (POST /v1/stream/start).")
-  static let busy = BridgeFailure(status: 409, code: "busy", message: "Une capture est déjà en cours.")
+                                     message: "The camera stream is not running (POST /v1/stream/start).")
+  static let busy = BridgeFailure(status: 409, code: "busy", message: "A capture is already in progress.")
   static let cameraPermission = BridgeFailure(
     status: 403, code: "permission_denied",
-    message: "Permission caméra non accordée : appuie sur « Autoriser la caméra » dans l'app.")
+    message: "Camera not allowed: tap “Allow glasses camera” in the app.")
   static let background = BridgeFailure(
     status: 409, code: "app_in_background",
-    message: "iOS bloque le son : rouvre l'app RayBan Bridge au premier plan (l'audio en "
-      + "arrière-plan a été coupé, par exemple par un appel ou une autre app).")
+    message: "iOS is blocking the sound: open RayBan Bridge on the screen again (background "
+      + "audio was stopped, for example by a call or another app).")
   /// Coupé par l'utilisateur : le PC ne doit pas insister ni pouvoir le rouvrir.
   static let micOff = BridgeFailure(
     status: 409, code: "mic_off",
-    message: "Micro coupé dans l'app RayBan Bridge : réactive « Autoriser le micro » pour parler à Claude.")
+    message: "Microphone turned off in RayBan Bridge: turn on “Allow microphone” to talk to Claude.")
   static let micClosed = BridgeFailure(
     status: 409, code: "app_in_background",
-    message: "Micro fermé : ouvre l'app RayBan Bridge un instant pour l'ouvrir (iOS l'interdit en arrière-plan).")
+    message: "Microphone closed: open RayBan Bridge for a moment to start it (iOS does not allow this in the background).")
   static let micPermission = BridgeFailure(
     status: 403, code: "permission_denied",
-    message: "Micro ou reconnaissance vocale refusés : Réglages iOS > RayBan Bridge.")
+    message: "Microphone or speech recognition not allowed: iPhone Settings > Apps > RayBan Bridge.")
 
   static func cameraUnavailable(_ detail: String) -> BridgeFailure {
     BridgeFailure(status: 409, code: "camera_unavailable",
-                  message: "Caméra indisponible : \(detail). Avec un Apple ID gratuit, utilise "
-                    + "RayBanBridge-gratuit.ipa (caméra par Bluetooth, expérimental).")
+                  message: "Camera not available: \(detail). With a free Apple ID, use "
+                    + "RayBanBridge-gratuit.ipa (camera over Bluetooth, experimental).")
   }
   static func timeout(_ what: String) -> BridgeFailure {
-    BridgeFailure(status: 504, code: "timeout", message: "Délai dépassé : \(what).")
+    BridgeFailure(status: 504, code: "timeout", message: "Took too long: \(what).")
   }
   static func badRequest(_ what: String) -> BridgeFailure {
     BridgeFailure(status: 400, code: "bad_request", message: what)

@@ -13,7 +13,7 @@ final class BridgeModel {
   let glasses = GlassesController()
   @ObservationIgnored let audio = AudioService()
   var token: String
-  var serverState = "arrêté"
+  var serverState = "stopped"
   var address: String = "—"
   var tailscaleAddress: String?
   var logLines: [String] = []
@@ -57,11 +57,11 @@ final class BridgeModel {
         guard let self, !Task.isCancelled else { return }
         self.refreshAddress()
         let vpn = self.tailscaleAddress != nil
-        let text = !online ? "hors ligne" : (cellular ? "4G/5G" : "WiFi") + (vpn ? " + Tailscale" : "")
-        if text != self.networkText { self.log("réseau : \(text)") }
+        let text = !online ? "offline" : (cellular ? "4G/5G" : "WiFi") + (vpn ? " + Tailscale" : "")
+        if text != self.networkText { self.log("network: \(text)") }
         self.networkText = text
         self.networkWarning = online && cellular && !vpn
-          ? "En 4G/5G, le PC ne peut joindre l'iPhone que par Tailscale : ouvre l'app Tailscale et active le VPN."
+          ? "You are on mobile data. Connect this iPhone to the same Wi-Fi as your PC. (Away from home, you need the Tailscale app.)"
           : nil
       }
       self?.server?.ensureRunning()
@@ -76,7 +76,7 @@ final class BridgeModel {
   func regenerateToken() {
     token = Self.newToken()
     UserDefaults.standard.set(token, forKey: "token")
-    log("nouveau jeton")
+    log("new access code")
   }
 
   func log(_ line: String) {
@@ -97,7 +97,7 @@ final class BridgeModel {
     server.onStateChange = { [weak self] state in
       Task { @MainActor in
         self?.serverState = state
-        self?.log("serveur : \(state)")
+        self?.log("server: \(state)")
       }
     }
     do {
@@ -107,12 +107,12 @@ final class BridgeModel {
         Task { @MainActor in self?.networkChanged(cellular: cellular, online: online) }
       }
     } catch {
-      serverState = "échec : \(error.localizedDescription)"
+      serverState = "failed: \(error.localizedDescription)"
     }
   }
 
   func refreshAddress() {
-    address = currentWiFiAddress().map { "http://\($0):\(Self.port)" } ?? "pas de WiFi (utilise l'adresse Tailscale)"
+    address = currentWiFiAddress().map { "http://\($0):\(Self.port)" } ?? "no Wi-Fi"
     tailscaleAddress = currentTailscaleAddress().map { "http://\($0):\(Self.port)" }
   }
 
@@ -130,14 +130,14 @@ final class BridgeModel {
       return .json(200, ["app": "rayban-bridge", "protocol": 1])
     }
     guard req.headers["authorization"] == "Bearer \(token)" else {
-      log("refusé (jeton) \(req.method) \(req.path)")
+      log("refused (access code) \(req.method) \(req.path)")
       return .error(.unauthorized)
     }
     // Une conversation interroge l'app toutes les quelques secondes : ne pas noyer le journal.
     if req.path != "/v1/listen" && req.path != "/v1/wake" && req.path != "/v1/status" {
-      log("\(req.method) \(req.path)\(req.path == "/v1/say" ? " (voix générique de l'iPhone)" : "")")
+      log("\(req.method) \(req.path)\(req.path == "/v1/say" ? " (standard iPhone voice)" : "")")
     }
-    guard let body = req.json() else { return .error(.badRequest("JSON invalide")) }
+    guard let body = req.json() else { return .error(.badRequest("invalid JSON")) }
     do {
       switch (req.method, req.path) {
       case ("GET", "/v1/status"):
@@ -145,7 +145,7 @@ final class BridgeModel {
       case ("POST", "/v1/stream/start"):
         let res = try Self.parseResolution(body["resolution"] as? String ?? "medium")
         let fps = (body["fps"] as? Int) ?? 15
-        guard [2, 7, 15, 24, 30].contains(fps) else { throw BridgeFailure.badRequest("fps invalide") }
+        guard [2, 7, 15, 24, 30].contains(fps) else { throw BridgeFailure.badRequest("invalid fps") }
         try await glasses.ensureStream(resolution: res, fps: UInt(fps))
         return .json(200, ["stream": streamInfo()])
       case ("POST", "/v1/stream/stop"):
@@ -169,20 +169,20 @@ final class BridgeModel {
           headers["X-Width"] = "\(Int(img.size.width * img.scale))"
           headers["X-Height"] = "\(Int(img.size.height * img.scale))"
         }
-        log("photo \(jpeg.count / 1024) Ko")
+        log("photo \(jpeg.count / 1024) KB")
         return HTTPResponse(status: 200, contentType: "image/jpeg", body: jpeg, headers: headers)
       case ("POST", "/v1/listen"):
         let seconds = (body["seconds"] as? Double) ?? 5
-        guard (1...60).contains(seconds) else { throw BridgeFailure.badRequest("seconds doit être entre 1 et 60") }
+        guard (1...60).contains(seconds) else { throw BridgeFailure.badRequest("seconds must be between 1 and 60") }
         let lang = body["lang"] as? String ?? "fr-FR"
         let source = body["source"] as? String ?? "auto"
-        guard ["auto", "glasses", "bluetooth", "phone"].contains(source) else { throw BridgeFailure.badRequest("source invalide") }
+        guard ["auto", "glasses", "bluetooth", "phone"].contains(source) else { throw BridgeFailure.badRequest("invalid source") }
         var phrase: AudioService.PhraseOptions?
         if body["until_silence"] as? Bool ?? false {
           let silence = (body["silence_s"] as? Double) ?? 1.2
           let wait = (body["wait_s"] as? Double) ?? 8
           guard (0.3...5).contains(silence), (1...30).contains(wait) else {
-            throw BridgeFailure.badRequest("silence_s doit être entre 0.3 et 5, wait_s entre 1 et 30")
+            throw BridgeFailure.badRequest("silence_s must be between 0.3 and 5, wait_s between 1 and 30")
           }
           phrase = .init(silence: silence, wait: wait)
         }
@@ -192,8 +192,8 @@ final class BridgeModel {
                                        hints: body["hints"] as? [String] ?? [],
                                        audioWanted: body["include_audio"] as? Bool ?? true)
         // En conversation, l'app entend aussi ce qui ne lui est pas adressé : ne pas l'afficher.
-        if phrase == nil || r.speech { log(phrase == nil ? "écoute \(r.source) : « \(r.transcript) »"
-              : "écoute \(r.source) : \(r.speech ? "phrase reçue" : "silence")") }
+        if phrase == nil || r.speech { log(phrase == nil ? "heard (\(r.source)): “\(r.transcript)”"
+              : "listening (\(r.source)): \(r.speech ? "sentence received" : "silence")") }
         var reply: [String: Any] = ["transcript": r.transcript, "lang": lang, "source": r.source,
                                     "seconds": r.seconds, "speech": r.speech, "sample_rate": 16000]
         if body["include_audio"] as? Bool ?? true { reply["audio_wav_b64"] = r.wav.base64EncodedString() }
@@ -206,13 +206,13 @@ final class BridgeModel {
         let maxSpeech = (body["max_seconds"] as? Double) ?? 30
         guard !words.isEmpty, (1...55).contains(timeout), (0.3...5).contains(silence),
               (1...30).contains(wait), (1...60).contains(maxSpeech) else {
-          throw BridgeFailure.badRequest("words non vide, timeout_s 1-55, silence_s 0.3-5, wait_s 1-30, max_seconds 1-60")
+          throw BridgeFailure.badRequest("words not empty, timeout_s 1-55, silence_s 0.3-5, wait_s 1-30, max_seconds 1-60")
         }
         let r = try await audio.waitForWake(words: words, lang: body["lang"] as? String ?? "fr-FR",
                                             hints: body["hints"] as? [String] ?? [], silence: silence,
                                             wait: wait, maxSpeech: maxSpeech, timeout: timeout,
                                             cue: body["cue"] as? Bool ?? true)
-        if r.woke { log("réveil « \(r.word ?? "?") »") }
+        if r.woke { log("woken by “\(r.word ?? "?")”") }
         var reply: [String: Any] = ["woke": r.woke, "word": r.word.map { $0 as Any } ?? NSNull(), "transcript": r.transcript,
                                     "source": "phone", "seconds": r.seconds, "speech": r.speech,
                                     "sample_rate": 16000]
@@ -223,24 +223,24 @@ final class BridgeModel {
         return .json(200, ["released": true])
       case ("POST", "/v1/mic/close"):
         // Fin de conversation sur le PC : le micro se ferme tout de suite.
-        audio.closeMic("conversation terminée")
+        audio.closeMic("conversation ended")
         return .json(200, ["wake_listening": audio.wake.running])
       case ("POST", "/v1/wake_mic"):
         let mic = body["mic"] as? String ?? ""
-        guard ["glasses", "phone"].contains(mic) else { throw BridgeFailure.badRequest("mic : glasses ou phone") }
+        guard ["glasses", "phone"].contains(mic) else { throw BridgeFailure.badRequest("mic: glasses or phone") }
         audio.setWakeMic(mic)
         return .json(200, ["wake_mic": audio.wakeMic, "wake_input": audio.wakeInput,
                            "wake_listening": audio.wake.running])
       case ("POST", "/v1/say"):
         let text = (body["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { throw BridgeFailure.badRequest("texte vide") }
+        guard !text.isEmpty else { throw BridgeFailure.badRequest("empty text") }
         let r = try await audio.say(text: text, lang: body["lang"] as? String ?? "fr-FR",
                                     rate: Float((body["rate"] as? Double) ?? 0.5))
         return .json(200, ["spoken": true, "duration_s": (r.duration * 100).rounded() / 100,
                            "audio_route": r.route])
       case ("POST", "/v1/play"):
         guard let b64 = body["audio_b64"] as? String, let data = Data(base64Encoded: b64), !data.isEmpty
-        else { throw BridgeFailure.badRequest("audio_b64 manquant ou invalide") }
+        else { throw BridgeFailure.badRequest("audio_b64 missing or invalid") }
         let r = try await audio.play(data)
         return .json(200, ["played": true, "duration_s": (r.duration * 100).rounded() / 100,
                            "audio_route": r.route])
@@ -249,7 +249,7 @@ final class BridgeModel {
       }
     } catch {
       let failure = BridgeFailure.internalError(error)
-      log("erreur \(failure.code) : \(failure.message)")
+      log("error \(failure.code): \(failure.message)")
       return .error(failure)
     }
   }
@@ -259,7 +259,7 @@ final class BridgeModel {
     case "low": return .low
     case "medium": return .medium
     case "high": return .high
-    default: throw BridgeFailure.badRequest("résolution invalide")
+    default: throw BridgeFailure.badRequest("invalid resolution")
     }
   }
 

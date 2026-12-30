@@ -74,7 +74,7 @@ final class WakeListener {
           try? await Task.sleep(nanoseconds: 400_000_000)
         }
         guard self.lost else { return }
-        self.log("micro : fermé par iOS (\(last?.localizedDescription ?? "?"))")
+        self.log("microphone: closed by iOS (\(last?.localizedDescription ?? "?"))")
         self.stop()
         self.onLost()
       }
@@ -91,7 +91,7 @@ final class WakeListener {
     let input = engine.inputNode
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else {
-      throw BridgeFailure(status: 409, code: "no_device", message: "Micro de l'iPhone indisponible.")
+      throw BridgeFailure(status: 409, code: "no_device", message: "iPhone microphone not available.")
     }
     input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tapBlock(tap))
     engine.prepare()
@@ -140,7 +140,7 @@ final class WakeListener {
             audioWanted: Bool = true) async throws -> Result {
     guard running else {
       throw BridgeFailure(status: 409, code: "app_in_background",
-                          message: "Écoute continue arrêtée : rouvre l'app RayBan Bridge au premier plan.")
+                          message: "Listening stopped: open RayBan Bridge on the screen again.")
     }
     guard waiter == nil else { throw BridgeFailure.busy }
     // Réglages gardés pour la demande qui suivra le mot de réveil.
@@ -152,7 +152,7 @@ final class WakeListener {
       // et transcrit lui-même. Seul le mot de réveil cherché sur l'iPhone en a besoin.
       if requireWake || !audioWanted { throw error }
       lastText = ""
-      log("transcription de l'iPhone indisponible : le PC s'en charge")
+      log("iPhone speech recognition not available: the PC will do it")
     }
     let id = UUID()
     token = id
@@ -231,7 +231,7 @@ final class WakeListener {
     guard SFSpeechRecognizer.authorizationStatus() == .authorized else { throw BridgeFailure.micPermission }
     if recognizer?.locale.identifier != lang { recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang)) }
     guard let recognizer, recognizer.isAvailable else {
-      throw BridgeFailure.badRequest("Reconnaissance vocale indisponible pour \(lang).")
+      throw BridgeFailure.badRequest("Speech recognition is not available for \(lang).")
     }
     let req = SFSpeechAudioBufferRecognitionRequest()
     req.shouldReportPartialResults = true
@@ -261,7 +261,7 @@ final class WakeListener {
     case .waitingWake(let words):
       if let text, let found = Self.findWake(in: text, words: words) {
         word = found
-        log("mot de réveil : « \(found) »")
+        log("wake word: “\(found)”")
         let p = pending
         // Les 2,5 s d'avant sont gardées : « Claude, aide-moi… » dit d'une traite arrive entier.
         beginCapture(includeRecent: true, silence: p.silence, wait: p.wait, maxSpeech: p.maxSpeech)

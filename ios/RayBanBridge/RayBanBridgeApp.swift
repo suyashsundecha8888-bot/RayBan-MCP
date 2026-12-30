@@ -10,7 +10,7 @@ struct RayBanBridgeApp: App {
     do {
       try Wearables.configure()
     } catch {
-      NSLog("[RayBanBridge] Wearables.configure a échoué : \(error)")
+      NSLog("[RayBanBridge] Wearables.configure failed: \(error)")
     }
     _model = State(wrappedValue: BridgeModel())
   }

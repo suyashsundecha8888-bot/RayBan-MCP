@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>fr</string>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>RayBan Bridge</string>
 	<key>CFBundleExecutable</key>
@@ -64,19 +64,19 @@
 		<string>audio</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Pour se connecter aux lunettes Meta.</string>
+	<string>To connect to your Meta glasses.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>Pour se connecter aux lunettes Meta.</string>
+	<string>To connect to your Meta glasses.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Pour recevoir la vidéo des lunettes en WiFi et répondre au PC sur le réseau local.</string>
+	<string>To receive video from the glasses over Wi-Fi and answer your PC on the local network.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_bonjour._tcp</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Pour écouter le micro des lunettes quand le PC le demande.</string>
+	<string>To listen through the glasses microphone when your PC asks.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Pour transcrire ce que le micro des lunettes entend.</string>
+	<string>To turn what the glasses microphone hears into text.</string>
 
 	<key>UIApplicationSceneManifest</key>
 	<dict>
